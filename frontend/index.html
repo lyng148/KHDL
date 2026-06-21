@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>For You Recommendation Demo</title>
+
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: Inter, Arial, sans-serif;
+    }
+
+    body {
+      min-height: 100vh;
+      background: #0f172a;
+      color: #e5e7eb;
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: 260px 1fr;
+      min-height: 100vh;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      background: #020617;
+      border-right: 1px solid #1e293b;
+      padding: 28px 22px;
+    }
+
+    .logo {
+      font-size: 22px;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+
+    .logo span {
+      color: #38bdf8;
+    }
+
+    .subtitle {
+      color: #94a3b8;
+      font-size: 13px;
+      margin-bottom: 36px;
+      line-height: 1.5;
+    }
+
+    .menu {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .menu-item {
+      padding: 13px 14px;
+      border-radius: 12px;
+      color: #94a3b8;
+      font-size: 14px;
+      cursor: pointer;
+    }
+
+    .menu-item.active {
+      background: #0ea5e9;
+      color: white;
+      font-weight: 700;
+    }
+
+    .menu-item:hover {
+      background: #1e293b;
+      color: white;
+    }
+
+    /* Main */
+    .main {
+      padding: 32px;
+      background:
+        radial-gradient(circle at top right, rgba(14, 165, 233, 0.18), transparent 35%),
+        #0f172a;
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 28px;
+      gap: 20px;
+    }
+
+    .header h1 {
+      font-size: 32px;
+      margin-bottom: 8px;
+    }
+
+    .header p {
+      color: #94a3b8;
+      font-size: 15px;
+    }
+
+    .status-badge {
+      background: rgba(34, 197, 94, 0.14);
+      color: #86efac;
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      padding: 9px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+
+    /* Control Panel */
+    .control-panel {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid #1e293b;
+      border-radius: 20px;
+      padding: 22px;
+      margin-bottom: 28px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 18px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+    }
+
+    .field label {
+      display: block;
+      color: #94a3b8;
+      font-size: 13px;
+      margin-bottom: 8px;
+    }
+
+    .field input,
+    .field select {
+      width: 100%;
+      background: #020617;
+      color: #e5e7eb;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 13px 14px;
+      outline: none;
+      font-size: 14px;
+    }
+
+    .field input:focus,
+    .field select:focus {
+      border-color: #38bdf8;
+    }
+
+    .recommend-btn {
+      border: none;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #0ea5e9, #6366f1);
+      color: white;
+      font-weight: 800;
+      cursor: pointer;
+      font-size: 14px;
+      align-self: end;
+      padding: 14px;
+      height: 47px;
+    }
+
+    .recommend-btn:hover {
+      opacity: 0.9;
+    }
+
+    /* Content Grid */
+    .content-grid {
+      display: grid;
+      grid-template-columns: 1.4fr 0.8fr;
+      gap: 24px;
+    }
+
+    .section-card {
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid #1e293b;
+      border-radius: 20px;
+      padding: 22px;
+    }
+
+    .section-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 18px;
+    }
+
+    .section-title h2 {
+      font-size: 20px;
+    }
+
+    .section-title span {
+      color: #94a3b8;
+      font-size: 13px;
+    }
+
+    /* Recommendation List */
+    .recommendation-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .rec-item {
+      display: grid;
+      grid-template-columns: 54px 1fr auto;
+      gap: 16px;
+      align-items: center;
+      background: #020617;
+      border: 1px solid #1e293b;
+      border-radius: 16px;
+      padding: 16px;
+      transition: 0.2s;
+    }
+
+    .rec-item:hover {
+      transform: translateY(-2px);
+      border-color: #38bdf8;
+      box-shadow: 0 14px 35px rgba(14, 165, 233, 0.12);
+    }
+
+    .rank {
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      background: #1e293b;
+      color: #38bdf8;
+      font-weight: 900;
+      font-size: 18px;
+    }
+
+    .video-info h3 {
+      font-size: 16px;
+      margin-bottom: 7px;
+    }
+
+    .video-info p {
+      color: #94a3b8;
+      font-size: 13px;
+      margin-bottom: 10px;
+    }
+
+    .tags {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .tag {
+      font-size: 12px;
+      padding: 5px 9px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.12);
+      color: #7dd3fc;
+    }
+
+    .score-box {
+      text-align: right;
+    }
+
+    .score {
+      font-size: 22px;
+      font-weight: 900;
+      color: #86efac;
+    }
+
+    .score-label {
+      color: #94a3b8;
+      font-size: 12px;
+      margin-top: 3px;
+    }
+
+    /* Profile */
+    .profile-box {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .profile-stat {
+      background: #020617;
+      border: 1px solid #1e293b;
+      border-radius: 16px;
+      padding: 16px;
+    }
+
+    .profile-stat .value {
+      font-size: 28px;
+      font-weight: 900;
+      margin-bottom: 4px;
+    }
+
+    .profile-stat .label {
+      color: #94a3b8;
+      font-size: 13px;
+    }
+
+    .explain-box {
+      margin-top: 18px;
+      background: rgba(14, 165, 233, 0.08);
+      border: 1px solid rgba(14, 165, 233, 0.22);
+      border-radius: 16px;
+      padding: 16px;
+      color: #bae6fd;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+
+    .model-chip {
+      display: inline-block;
+      margin-top: 12px;
+      padding: 7px 10px;
+      background: rgba(99, 102, 241, 0.18);
+      color: #c4b5fd;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    @media (max-width: 1000px) {
+      .app {
+        grid-template-columns: 1fr;
+      }
+
+      .sidebar {
+        display: none;
+      }
+
+      .control-panel,
+      .content-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .header {
+        flex-direction: column;
+      }
+
+      .rec-item {
+        grid-template-columns: 44px 1fr;
+      }
+
+      .score-box {
+        grid-column: 2;
+        text-align: left;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="logo">Kuai<span>Rec</span></div>
+      <div class="subtitle">
+        Personalized short-video recommendation demo.
+      </div>
+
+      <nav class="menu">
+        <div class="menu-item active">For You Recommendation</div>
+        <div class="menu-item">Model Comparison</div>
+        <div class="menu-item">User Profile</div>
+        <div class="menu-item">Evaluation Report</div>
+      </nav>
+    </aside>
+
+    <main class="main">
+      <div class="header">
+        <div>
+          <h1 id="page-title">For You Recommendation</h1>
+          <p id="page-description">Gợi ý video cá nhân hóa dựa trên hành vi xem và mô hình recommendation.</p>
+        </div>
+
+        <div class="status-badge" id="status-badge">● Loading model results...</div>
+      </div>
+
+      <section class="control-panel">
+        <div class="field">
+          <label>User ID</label>
+          <input id="user-id-input" type="text" value="10234" />
+        </div>
+
+        <div class="field">
+          <label>Model</label>
+          <select id="model-select">
+            <option value="two_stage_gbm">Two-stage GBM</option>
+            <option value="als">ALS</option>
+            <option value="itemcf">ItemCF</option>
+            <option value="svd">SVD</option>
+            <option value="popularity">Popularity</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label>Top K</label>
+          <select id="topk-select">
+            <option>10</option>
+            <option>20</option>
+            <option>50</option>
+          </select>
+        </div>
+
+        <button class="recommend-btn" id="generate-btn">Generate Recommendations</button>
+      </section>
+
+      <div class="content-grid">
+        <section class="section-card">
+          <div class="section-title">
+            <h2>Recommended Videos</h2>
+            <span id="recommendation-meta">Top 5 of 10</span>
+          </div>
+
+          <div class="recommendation-list" id="recommendation-list"></div>
+        </section>
+
+        <aside class="section-card">
+          <div class="section-title">
+            <h2>User Summary</h2>
+            <span id="user-title">User 10234</span>
+          </div>
+
+          <div class="profile-box">
+            <div class="profile-stat">
+              <div class="value" id="videos-watched">128</div>
+              <div class="label">Videos watched</div>
+            </div>
+
+            <div class="profile-stat">
+              <div class="value" id="positive-interactions">36</div>
+              <div class="label">Positive interactions</div>
+            </div>
+
+            <div class="profile-stat">
+              <div class="value" id="current-model">GBM</div>
+              <div class="label">Current best model</div>
+            </div>
+          </div>
+
+          <div class="explain-box" id="explain-box">
+            Hệ thống dùng mô hình hai tầng: ALS tạo danh sách video ứng viên,
+            sau đó GBM re-rank dựa trên điểm ALS, điểm ItemCF, độ phổ biến item
+            và số lượng tương tác của user.
+            <br />
+            <span class="model-chip">Two-stage Recommendation</span>
+          </div>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const state = {
+      data: null,
+      modelKey: 'two_stage_gbm',
+      topK: 10,
+    };
+
+    const els = {
+      pageTitle: document.getElementById('page-title'),
+      pageDescription: document.getElementById('page-description'),
+      statusBadge: document.getElementById('status-badge'),
+      userIdInput: document.getElementById('user-id-input'),
+      modelSelect: document.getElementById('model-select'),
+      topKSelect: document.getElementById('topk-select'),
+      generateBtn: document.getElementById('generate-btn'),
+      recommendationList: document.getElementById('recommendation-list'),
+      recommendationMeta: document.getElementById('recommendation-meta'),
+      userTitle: document.getElementById('user-title'),
+      videosWatched: document.getElementById('videos-watched'),
+      positiveInteractions: document.getElementById('positive-interactions'),
+      currentModel: document.getElementById('current-model'),
+      explainBox: document.getElementById('explain-box'),
+    };
+
+    function formatModelName(modelKey) {
+      return String(modelKey || '')
+        .replace(/_/g, ' ')
+        .replace(/\b\w/g, (m) => m.toUpperCase());
+    }
+
+    function renderRecommendations() {
+      if (!state.data) return;
+
+      const recs = (state.data.recommendations && state.data.recommendations[state.modelKey]) || [];
+      const sliced = recs.slice(0, state.topK);
+      const user = state.data.current_user || {};
+
+      els.userTitle.textContent = `User ${els.userIdInput.value || user.user_id || ''}`;
+      els.videosWatched.textContent = String(user.videos_watched ?? '-');
+      els.positiveInteractions.textContent = String(user.positive_interactions ?? '-');
+      els.currentModel.textContent = formatModelName(state.modelKey);
+      els.statusBadge.textContent = `● ${formatModelName(state.modelKey)} loaded`;
+      els.recommendationMeta.textContent = `Top ${sliced.length} of ${recs.length}`;
+
+      els.recommendationList.innerHTML = sliced.map((item, idx) => {
+        const tags = (item.tags || []).map((t) => `<span class="tag">${t}</span>`).join('');
+        return `
+          <div class="rec-item">
+            <div class="rank">${idx + 1}</div>
+            <div class="video-info">
+              <h3>Video ID: ${item.video_id}</h3>
+              <p>${item.reason || ''}</p>
+              <div class="tags">${tags}</div>
+            </div>
+            <div class="score-box">
+              <div class="score">${Number(item.score).toFixed(2)}</div>
+              <div class="score-label">score</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const best = (state.data.models || [])[0];
+      els.explainBox.innerHTML = `
+        ${state.data.description || ''}<br />
+        Mô hình đang hiển thị: <b>${formatModelName(state.modelKey)}</b>.<br />
+        Model tốt nhất theo báo cáo: <b>${formatModelName(best?.name)}</b>
+        ${best?.['recall@50'] !== undefined ? ` với Recall@50 = <b>${Number(best['recall@50']).toFixed(4)}</b>` : ''}.
+        <br /><span class="model-chip">Two-stage Recommendation</span>
+      `;
+    }
+
+    async function loadDemoData() {
+      try {
+        const response = await fetch('./data/demo_data.json', { cache: 'no-store' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        state.data = await response.json();
+
+        els.pageTitle.textContent = state.data.title || 'For You Recommendation';
+        els.pageDescription.textContent = state.data.description || '';
+        state.modelKey = state.data.current_user?.current_model || 'two_stage_gbm';
+        state.topK = Number(els.topKSelect.value || 10);
+        els.modelSelect.value = state.modelKey;
+
+        renderRecommendations();
+      } catch (error) {
+        console.error('Failed to load demo data:', error);
+        els.statusBadge.textContent = '● Failed to load model results';
+        els.recommendationList.innerHTML = `
+          <div class="rec-item">
+            <div class="rank">!</div>
+            <div class="video-info">
+              <h3>Unable to load demo data</h3>
+              <p>Check that <code>frontend/data/demo_data.json</code> exists and open the page via HTTP.</p>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    els.modelSelect.addEventListener('change', (event) => {
+      state.modelKey = event.target.value;
+      renderRecommendations();
+    });
+
+    els.topKSelect.addEventListener('change', (event) => {
+      state.topK = Number(event.target.value);
+      renderRecommendations();
+    });
+
+    els.generateBtn.addEventListener('click', () => {
+      state.modelKey = els.modelSelect.value;
+      state.topK = Number(els.topKSelect.value);
+      renderRecommendations();
+    });
+
+    loadDemoData();
+  </script>
+</body>
+</html>
