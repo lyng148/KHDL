@@ -1,24 +1,24 @@
-﻿"""ALS (implicit matrix factorization) model for implicit feedback.
+"""Mô hình ALS (phân tích nhân tử ma trận ẩn) cho phản hồi ẩn.
 
-This implementation follows the standard Hu, Koren & Volinsky style
-alternating least squares (ALS) with confidence weights:
+Triển khai này tuân theo phương pháp bình phương tối thiểu xen kẽ (ALS)
+kiểu Hu, Koren & Volinsky tiêu chuẩn với trọng số tin cậy:
 
     c_ui = 1 + alpha * r_ui
 
-where ``r_ui`` is a non‑negative implicit signal such as watch time.
+trong đó ``r_ui`` là tín hiệu ẩn không âm như thời gian xem.
 
-I/O contract (minimal):
-- Input to ``train``:
-    - interactions: ``scipy.sparse.csr_matrix`` of shape [n_users, n_items]
-      with non‑negative interaction strengths.
-- Output of ``train``:
-    - ALSModel with user and item latent factors.
-- Input to ``predict``:
-    - trained ALSModel
-    - optional interactions matrix (to mask already‑seen items)
-    - iterable of user ids and top‑k cutoff.
-- Output of ``predict``:
-    - pandas DataFrame with columns [user_id, video_id, score, rank].
+Hợp đồng I/O (tối giản):
+- Đầu vào cho ``train``:
+    - interactions: ``scipy.sparse.csr_matrix`` có hình dạng [n_users, n_items]
+      với cường độ tương tác không âm.
+- Đầu ra của ``train``:
+    - ALSModel với các nhân tử ẩn của người dùng và mục.
+- Đầu vào cho ``predict``:
+    - ALSModel đã huấn luyện
+    - ma trận tương tác tùy chọn (để loại bỏ các mục đã xem)
+    - danh sách lặp id người dùng và ngưỡng cắt top-k.
+- Đầu ra của ``predict``:
+    - pandas DataFrame với các cột [user_id, video_id, score, rank].
 """
 
 from __future__ import annotations
@@ -33,10 +33,10 @@ import scipy.sparse as sp
 
 @dataclass
 class ALSModel:
-    """Container for trained ALS artifacts."""
+    """Bộ chứa cho các artifact ALS đã huấn luyện."""
 
-    user_factors: np.ndarray  # shape [n_users, n_factors]
-    item_factors: np.ndarray  # shape [n_items, n_factors]
+    user_factors: np.ndarray  # hình dạng [n_users, n_factors]
+    item_factors: np.ndarray  # hình dạng [n_items, n_factors]
     alpha: float
     regularization: float
 
@@ -48,10 +48,10 @@ def _least_squares_step(
     alpha: float,
     regularization: float,
 ) -> np.ndarray:
-    """One ALS half‑step: solve for X given fixed Y.
+    """Một nửa bước ALS: giải tìm X khi cố định Y.
 
-    This uses the efficient formulation that reuses the dense YᵀY term and
-    adds per‑row corrections based on the non‑zero confidence entries.
+    Bước này sử dụng công thức hiệu quả bằng cách tái sử dụng số hạng YᵀY dày đặc và
+    thêm các hiệu chỉnh trên từng hàng dựa trên các phần tử tin cậy phi không.
     """
     if not sp.isspmatrix_csr(interactions):
         interactions = interactions.tocsr()
@@ -74,22 +74,22 @@ def _least_squares_step(
         end = indptr[row + 1]
 
         if start == end:
-            # Row with no interactions keeps the default all‑zeros factors.
+            # Hàng không có tương tác nào sẽ giữ các nhân tử mặc định toàn không.
             continue
 
         item_indices = indices[start:end]
         r = data[start:end]
 
-        # Confidence weights c_ui = 1 + alpha * r_ui
+        # Trọng số tin cậy c_ui = 1 + alpha * r_ui
         c = 1.0 + alpha * r
         cu_minus_1 = c - 1.0
 
-        # Latent factors of items this row interacted with
-        Y_u = Y[item_indices]  # shape [nnz, num_factors]
+        # Nhân tử ẩn của các mục mà hàng này đã tương tác
+        Y_u = Y[item_indices]  # hình dạng [nnz, num_factors]
 
         # A = YᵀY + Yᵀ (C_u - I) Y + λI
         A = YtY + (Y_u.T * cu_minus_1) @ Y_u + regularization * I
-        # b = Yᵀ C_u p_u, with p_u = 1 for all non‑zero entries
+        # b = Yᵀ C_u p_u, với p_u = 1 cho tất cả các phần tử phi không
         b = Y_u.T @ c
 
         X_new[row] = np.linalg.solve(A, b).astype(np.float32)
@@ -105,23 +105,23 @@ def train(
     n_iters: int = 15,
     random_state: int | None = 42,
 ) -> ALSModel:
-    """Train ALS-style factorization model on an implicit matrix.
+    """Huấn luyện mô hình phân tích nhân tử kiểu ALS trên ma trận ẩn.
 
-    Parameters
+    Tham số
     ----------
     interactions:
-        User–item implicit feedback matrix (CSR preferred). Values must be
-        non‑negative and encode interaction strength (e.g., log watch time).
+        Ma trận phản hồi ẩn người dùng–mục (ưu tiên CSR). Các giá trị phải là
+        không âm và mã hóa cường độ tương tác (ví dụ: log thời gian xem).
     n_factors:
-        Dimensionality of the latent space.
+        Số chiều của không gian ẩn.
     regularization:
-        L2 regularization strength λ applied to user and item factors.
+        Cường độ chuẩn hóa L2 λ áp dụng cho các nhân tử người dùng và mục.
     alpha:
-        Confidence scaling parameter in c_ui = 1 + alpha * r_ui.
+        Tham số tỷ lệ tin cậy trong c_ui = 1 + alpha * r_ui.
     n_iters:
-        Number of alternating optimization iterations.
+        Số vòng lặp tối ưu hóa xen kẽ.
     random_state:
-        Seed for the random number generator (for reproducibility).
+        Seed cho trình tạo số ngẫu nhiên (để đảm bảo khả năng tái lập).
     """
     if not sp.isspmatrix_csr(interactions):
         interactions = interactions.tocsr()
@@ -174,20 +174,20 @@ def predict(
     user_ids: Iterable[int] | None = None,
     k: int = 10,
 ) -> pd.DataFrame:
-    """Return top-k recommendations from latent factors.
+    """Trả về gợi ý top-k từ các nhân tử ẩn.
 
-    Parameters
+    Tham số
     ----------
     model:
-        Trained ALSModel.
+        ALSModel đã huấn luyện.
     interactions:
-        Optional CSR matrix with the same shape used at train time. If
-        provided, items already interacted with by a user are excluded
-        from that user's recommendations.
+        Ma trận CSR tùy chọn có cùng hình dạng được sử dụng lúc huấn luyện. Nếu
+        được cung cấp, các mục người dùng đã tương tác sẽ bị loại trừ
+        khỏi danh sách gợi ý của người dùng đó.
     user_ids:
-        Iterable of user indices (0‑based). If None, all users are scored.
+        Danh sách lặp các chỉ mục người dùng (bắt đầu từ 0). Nếu là None, tất cả người dùng sẽ được tính điểm.
     k:
-        Number of items to recommend per user.
+        Số lượng mục gợi ý cho mỗi người dùng.
     """
     user_factors = model.user_factors
     item_factors = model.item_factors
@@ -214,8 +214,8 @@ def predict(
         if u < 0 or u >= num_users:
             continue
 
-        user_vec = user_factors[u]  # shape [num_factors]
-        # Dense score vector over all items.
+        user_vec = user_factors[u]  # hình dạng [num_factors]
+        # Vector điểm số dày đặc trên tất cả các mục.
         scores = item_factors @ user_vec
 
         if interactions is not None:

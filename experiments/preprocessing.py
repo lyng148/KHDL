@@ -1,15 +1,15 @@
 """
-Build recommender system training artifacts using
-leave-one-out temporal splitting.
+Tạo các artifact huấn luyện cho hệ thống gợi ý sử dụng
+phương pháp chia thời gian leave-one-out (tách phần tử cuối theo thời gian).
 
-Outputs:
-    - Sparse training matrix (.npz)
-    - User mapping (.json)
-    - Item mapping (.json)
-    - Test ground truth (.json)
+Đầu ra:
+    - Ma trận huấn luyện thưa (.npz)
+    - Bản đồ ánh xạ người dùng (.json)
+    - Bản đồ ánh xạ mục (.json)
+    - Dữ liệu thực tế kiểm tra (Test ground truth) (.json)
 
-Assumptions:
-    - Implicit feedback setting.
+Giả định:
+    - Thiết lập phản hồi ẩn (implicit feedback setting).
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from scipy.sparse import csr_matrix
 
 
 # ---------------------------------------------------------------------
-# Configuration
+# Cấu hình
 # ---------------------------------------------------------------------
 
 RAW_PATH_1 = Path("../data/raw/log_standard_4_08_to_4_21_pure.csv")
@@ -38,19 +38,19 @@ POS_THRESHOLD_MS = 3000
 
 
 # ---------------------------------------------------------------------
-# Core Functions
+# Các hàm cốt lõi
 # ---------------------------------------------------------------------
 
 def load_data(path1: Path, path2: Path) -> pd.DataFrame:
     """
-    Load and concatenate raw interaction data.
+    Tải và nối các dữ liệu tương tác thô.
 
-    Parameters
+    Tham số
     ----------
     path1 : Path
     path2 : Path
 
-    Returns
+    Trả về
     -------
     pd.DataFrame
     """
@@ -68,9 +68,9 @@ def load_data(path1: Path, path2: Path) -> pd.DataFrame:
 
 def filter_sparse_entities(df: pd.DataFrame) -> pd.DataFrame:
     """
-    Remove sparse users and items.
+    Loại bỏ người dùng và mục thưa (ít tương tác).
 
-    Returns
+    Trả về
     -------
     pd.DataFrame
     """
@@ -82,26 +82,26 @@ def filter_sparse_entities(df: pd.DataFrame) -> pd.DataFrame:
 
 def compute_interaction_signal(df: pd.DataFrame) -> pd.DataFrame:
     """
-    Transform raw play time into an implicit feedback interaction score.
+    Biến đổi thời gian phát thô thành điểm tương tác phản hồi ẩn.
 
-    This function converts `play_time_ms` into a weighted implicit signal
-    suitable for collaborative filtering models.
+    Hàm này chuyển đổi `play_time_ms` thành tín hiệu ẩn có trọng số
+    phù hợp với các mô hình lọc cộng tác.
 
-    Transformation logic
+    Logic biến đổi
     --------------------
-    - If play_time_ms == 0:
-        Interaction score = 0.0
-        This represents explicit negative / skipped interaction.
-        We do not apply log transformation to zero values to preserve
-        true absence of engagement.
+    - Nếu play_time_ms == 0:
+        Điểm tương tác = 0.0
+        Điều này thể hiện tương tác tiêu cực rõ ràng / bỏ qua.
+        Chúng tôi không áp dụng biến đổi log cho các giá trị bằng không để giữ nguyên
+        việc thực sự không có sự tham gia.
 
-    - If play_time_ms > 0:
-        Interaction score = log(1 + play_time_ms)
+    - Nếu play_time_ms > 0:
+        Điểm tương tác = log(1 + play_time_ms)
 
-    Returns
+    Trả về
     -------
     pd.DataFrame
-        Copy of input dataframe with an additional column:
+        Bản sao của dataframe đầu vào với một cột bổ sung:
         `interaction` (float32)
     """
     df = df.copy()
@@ -118,9 +118,9 @@ def temporal_leave_one_out(
     df: pd.DataFrame,
 ) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """
-    Perform leave-one-out split per user.
+    Thực hiện phân tách leave-one-out cho mỗi người dùng theo thời gian.
 
-    Returns
+    Trả về
     -------
     train_df : pd.DataFrame
     test_df : pd.DataFrame
@@ -146,9 +146,9 @@ def build_mappings(
     train_df: pd.DataFrame,
 ) -> Tuple[Dict[int, int], Dict[int, int]]:
     """
-    Create user and item index mappings from training data only.
+    Tạo ánh xạ chỉ mục người dùng và mục từ duy nhất dữ liệu huấn luyện.
 
-    Returns
+    Trả về
     -------
     user_map : Dict[int, int]
     item_map : Dict[int, int]
@@ -168,16 +168,16 @@ def build_sparse_matrix(
     item_map: Dict[int, int],
 ) -> csr_matrix:
     """
-    Construct CSR user-item interaction matrix.
+    Xây dựng ma trận tương tác người dùng-mục CSR.
 
-    CSR is used because recommender datasets are extremely sparse
-    (most users interact with only a small fraction of items).
+    CSR được sử dụng vì các tập dữ liệu gợi ý cực kỳ thưa thớt
+    (hầu hết người dùng chỉ tương tác với một phần nhỏ các mục).
 
-    Storing data as a dense DataFrame or CSV would waste memory
-    by storing mostly zeros. CSR instead stores only nonzero
-    interactions and supports fast matrix factorization operations.
+    Việc lưu trữ dữ liệu dưới dạng DataFrame hoặc CSV dày đặc sẽ lãng phí bộ nhớ
+    bằng cách lưu trữ hầu hết các số không. Thay vào đó, CSR chỉ lưu trữ các
+    tương tác phi không và hỗ trợ các thao tác phân tích nhân tử ma trận nhanh chóng.
 
-    Returns
+    Trả về
     -------
     csr_matrix
     """
@@ -203,25 +203,25 @@ def build_test_ground_truth(
     item_map: Dict[int, int],
 ) -> Dict[int, int]:
     """
-    Build ground truth dictionary for recommender evaluation.
+    Xây dựng từ điển dữ liệu thực tế (ground truth) để đánh giá bộ gợi ý.
 
-    Ground truth represents the true future interaction that the model
-    should rank highly during evaluation. We filter true interaction 
-    as play_time_ms >= a threshold
+    Dữ liệu thực tế đại diện cho tương tác thực tế trong tương lai mà mô hình
+    nên xếp hạng cao trong quá trình đánh giá. Chúng tôi lọc tương tác thực tế
+    dưới dạng play_time_ms >= một ngưỡng nào đó.
 
-    Since we use leave-one-out temporal splitting, each user has
-    exactly one test interaction (the most recent one). Therefore,
-    ground truth is stored as:
+    Vì chúng tôi sử dụng chia tách thời gian leave-one-out, mỗi người dùng có
+    chính xác một tương tác kiểm tra (tương tác gần đây nhất). Do đó,
+    dữ liệu thực tế được lưu trữ dưới dạng:
 
-        { user_index : item_index }
+        { chỉ_mục_người_dùng : chỉ_mục_mục }
 
-    This structure is used to evaluate ranking metrics such as
-    Recall@K and NDCG@K by checking whether the model can recover
-    the held-out interaction.
+    Cấu trúc này được sử dụng để đánh giá các chỉ số xếp hạng như
+    Recall@K và NDCG@K bằng cách kiểm tra xem mô hình có thể khôi phục
+    tương tác bị giữ lại hay không.
 
-    Returns
+    Trả về
     -------
-    Dict[user_index, item_index]
+    Dict[chỉ_mục_người_dùng, chỉ_mục_mục]
     """
     test_df = test_df.copy()
 
@@ -249,7 +249,7 @@ def save_artifacts(
     test_ground_truth: Dict[int, int],
 ) -> None:
     """
-    Persist artifacts to disk.
+    Lưu trữ lâu dài các artifact vào đĩa.
     """
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -271,7 +271,7 @@ def save_artifacts(
 
 def main() -> None:
     """
-    Execute full dataset preparation pipeline.
+    Thực thi toàn bộ đường ống chuẩn bị dữ liệu.
     """
     df = load_data(RAW_PATH_1, RAW_PATH_2)
     df = filter_sparse_entities(df)

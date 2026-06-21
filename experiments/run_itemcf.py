@@ -1,6 +1,6 @@
-﻿"""Run script for ItemCF baseline on processed KuaiRand artifacts.
+"""Script chạy mô hình ItemCF baseline trên các artifact KuaiRand đã xử lý.
 
-All hyper-parameters live at the top for easy tuning.
+Tất cả các siêu tham số đều nằm ở trên cùng để dễ dàng tinh chỉnh.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from evaluation.metrics import hit_rate_at_k, map_at_k, ndcg_at_k, recall_at_k
 from models.itemcf import predict, train
 
 # -----------------------------------------------------------------------------
-# Tunable Hyper-Parameters
+# Siêu tham số có thể tinh chỉnh
 # -----------------------------------------------------------------------------
 GRID_NEIGHBOR_K = [100, 200, 400, 800]
 GRID_SHRINK = [0.0, 10.0, 20.0, 50.0]
@@ -42,7 +42,7 @@ POPULARITY_PENALTY_GAMMA = 0.5
 
 USE_TIME_DECAY = False
 RUN_GRID_SEARCH = False
-# Keep internal evaluation off by default to avoid conflict with team evaluator.
+# Giữ đánh giá nội bộ ở chế độ tắt mặc định để tránh xung đột với bộ đánh giá của nhóm.
 RUN_EVALUATION = False
 
 
@@ -316,4 +316,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

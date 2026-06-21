@@ -378,16 +378,17 @@
       <section class="control-panel">
         <div class="field">
           <label>User ID</label>
-          <input id="user-id-input" type="text" value="10234" />
+          <select id="user-id-input">
+            <!-- Populated dynamically -->
+          </select>
         </div>
 
         <div class="field">
           <label>Model</label>
           <select id="model-select">
-            <option value="two_stage_gbm">Two-stage GBM</option>
+            <option value="svd">SVD</option>
             <option value="als">ALS</option>
             <option value="itemcf">ItemCF</option>
-            <option value="svd">SVD</option>
             <option value="popularity">Popularity</option>
           </select>
         </div>
@@ -432,17 +433,15 @@
             </div>
 
             <div class="profile-stat">
-              <div class="value" id="current-model">GBM</div>
+              <div class="value" id="current-model">SVD</div>
               <div class="label">Current best model</div>
             </div>
           </div>
 
           <div class="explain-box" id="explain-box">
-            Hệ thống dùng mô hình hai tầng: ALS tạo danh sách video ứng viên,
-            sau đó GBM re-rank dựa trên điểm ALS, điểm ItemCF, độ phổ biến item
-            và số lượng tương tác của user.
+            Hệ thống gợi ý video cá nhân hóa dựa trên mô hình Matrix Factorization (SVD) và Collaborative Filtering (ALS, ItemCF) kết hợp với độ phổ biến của video.
             <br />
-            <span class="model-chip">Two-stage Recommendation</span>
+            <span class="model-chip">Collaborative Filtering</span>
           </div>
         </aside>
       </div>
@@ -452,7 +451,7 @@
   <script>
     const state = {
       data: null,
-      modelKey: 'two_stage_gbm',
+      modelKey: 'svd',
       topK: 10,
     };
 
@@ -482,24 +481,26 @@
     function renderRecommendations() {
       if (!state.data) return;
 
-      const recs = (state.data.recommendations && state.data.recommendations[state.modelKey]) || [];
+      const activeUserId = els.userIdInput.value;
+      const userProfile = (state.data.user_profiles && state.data.user_profiles[activeUserId]) || {};
+      const recs = (state.data.recommendations && state.data.recommendations[activeUserId] && state.data.recommendations[activeUserId][state.modelKey]) || [];
       const sliced = recs.slice(0, state.topK);
-      const user = state.data.current_user || {};
 
-      els.userTitle.textContent = `User ${els.userIdInput.value || user.user_id || ''}`;
-      els.videosWatched.textContent = String(user.videos_watched ?? '-');
-      els.positiveInteractions.textContent = String(user.positive_interactions ?? '-');
+      els.userTitle.textContent = `User ${activeUserId || ''}`;
+      els.videosWatched.textContent = String(userProfile.videos_watched ?? '-');
+      els.positiveInteractions.textContent = String(userProfile.positive_interactions ?? '-');
       els.currentModel.textContent = formatModelName(state.modelKey);
       els.statusBadge.textContent = `● ${formatModelName(state.modelKey)} loaded`;
       els.recommendationMeta.textContent = `Top ${sliced.length} of ${recs.length}`;
 
       els.recommendationList.innerHTML = sliced.map((item, idx) => {
         const tags = (item.tags || []).map((t) => `<span class="tag">${t}</span>`).join('');
+        const durationText = item.duration_sec ? ` <span style="color:#94a3b8; font-size:12px; font-weight:normal;">(${item.duration_sec}s)</span>` : '';
         return `
           <div class="rec-item">
             <div class="rank">${idx + 1}</div>
             <div class="video-info">
-              <h3>Video ID: ${item.video_id}</h3>
+              <h3>Video ID: ${item.video_id}${durationText}</h3>
               <p>${item.reason || ''}</p>
               <div class="tags">${tags}</div>
             </div>
@@ -513,11 +514,9 @@
 
       const best = (state.data.models || [])[0];
       els.explainBox.innerHTML = `
-        ${state.data.description || ''}<br />
         Mô hình đang hiển thị: <b>${formatModelName(state.modelKey)}</b>.<br />
-        Model tốt nhất theo báo cáo: <b>${formatModelName(best?.name)}</b>
-        ${best?.['recall@50'] !== undefined ? ` với Recall@50 = <b>${Number(best['recall@50']).toFixed(4)}</b>` : ''}.
-        <br /><span class="model-chip">Two-stage Recommendation</span>
+        Bản báo cáo đánh giá: SVD có Recall@50 tốt nhất là <b>0.3026</b>, theo sau là ALS (0.2847) và ItemCF (0.2843).
+        <br /><span class="model-chip">Collaborative Filtering</span>
       `;
     }
 
@@ -529,9 +528,16 @@
 
         els.pageTitle.textContent = state.data.title || 'For You Recommendation';
         els.pageDescription.textContent = state.data.description || '';
-        state.modelKey = state.data.current_user?.current_model || 'two_stage_gbm';
+        
+        // Populate user dropdown
+        if (state.data.available_users && state.data.available_users.length > 0) {
+          els.userIdInput.innerHTML = state.data.available_users.map(u => 
+            `<option value="${u}">User ${u}</option>`
+          ).join('');
+        }
+        
+        state.modelKey = els.modelSelect.value || 'svd';
         state.topK = Number(els.topKSelect.value || 10);
-        els.modelSelect.value = state.modelKey;
 
         renderRecommendations();
       } catch (error) {
@@ -548,6 +554,10 @@
         `;
       }
     }
+
+    els.userIdInput.addEventListener('change', () => {
+      renderRecommendations();
+    });
 
     els.modelSelect.addEventListener('change', (event) => {
       state.modelKey = event.target.value;

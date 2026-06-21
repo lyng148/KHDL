@@ -1,18 +1,18 @@
-﻿"""Run script for ALS model on processed KuaiRand artifacts.
+"""Script chạy mô hình ALS trên các artifact KuaiRand đã xử lý.
 
-This script expects the preprocessing pipeline in ``experiments/preprocessing.py``
-to have produced the following files under ``data/processed``:
+Script này mong đợi đường ống tiền xử lý trong ``experiments/preprocessing.py``
+đã tạo ra các tệp sau trong thư mục ``data/processed``:
 
-- ``train_matrix.npz``: CSR user–item interaction matrix.
-- ``test_ground_truth.json``: {user_index: item_index} mapping.
-- ``user_map.json`` and ``item_map.json``: original id → matrix index.
+- ``train_matrix.npz``: Ma trận tương tác người dùng–mục CSR.
+- ``test_ground_truth.json``: Ánh xạ {chỉ_mục_người_dùng: chỉ_mục_mục}.
+- ``user_map.json`` và ``item_map.json``: id gốc → chỉ mục ma trận.
 
-The script:
-- loads the training matrix and ground truth,
-- trains an implicit ALS model,
-- generates top‑K recommendations for all users,
-- evaluates ranking metrics on the leave‑one‑out split,
-- saves predictions, metrics, and the trained model.
+Script sẽ:
+- tải ma trận huấn luyện và dữ liệu thực tế (ground truth),
+- huấn luyện mô hình implicit ALS,
+- tạo các gợi ý top-K cho tất cả người dùng,
+- đánh giá các chỉ số xếp hạng trên tập chia leave-one-out,
+- lưu trữ các dự đoán, chỉ số và mô hình đã huấn luyện.
 """
 
 from __future__ import annotations
@@ -36,24 +36,24 @@ from models.als import ALSModel, predict, train
 
 
 # ---------------------------------------------------------------------------
-# Hyper-parameters / search space
+# Các siêu tham số / Không gian tìm kiếm
 # ---------------------------------------------------------------------------
 
-# Single-config defaults (used when RUN_GRID_SEARCH = False)
+# Cấu hình mặc định đơn lẻ (sử dụng khi RUN_GRID_SEARCH = False)
 LATENT_FACTORS = 64
 REGULARIZATION = 0.1
 ALPHA = 40.0
 N_ITERS = 15
 
-# Small grid for tuning. Keep size modest since ALS is relatively heavy.
+# Grid nhỏ để tinh chỉnh. Giữ kích thước vừa phải vì ALS tương đối nặng.
 GRID_FACTORS = [32, 64]
 GRID_REG = [0.01, 0.1]
 GRID_ALPHA = [20.0, 40.0]
 
-# If True, sweep over GRID_* and write grid results.
+# Nếu True, thực hiện quét qua GRID_* và ghi lại kết quả grid.
 RUN_GRID_SEARCH = True
 
-# Ranking cutoffs to evaluate.
+# Các ngưỡng xếp hạng để đánh giá.
 EVAL_K = [10, 20, 50, 100, 200]
 
 
@@ -145,7 +145,7 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
-    """Load data, train ALS model, predict, evaluate, and save outputs."""
+    """Tải dữ liệu, huấn luyện mô hình ALS, dự đoán, đánh giá và lưu kết quả."""
     args = parse_args()
     args.pred_dir.mkdir(parents=True, exist_ok=True)
     args.eval_dir.mkdir(parents=True, exist_ok=True)
@@ -165,7 +165,7 @@ def main() -> None:
     best_model_path = args.model_dir / "als_model.pkl"
 
     if RUN_GRID_SEARCH:
-        # Run a small grid search over ALS hyper-parameters.
+        # Thực hiện tìm kiếm lưới (grid search) nhỏ cho các siêu tham số ALS.
         grid_records: list[dict[str, float | int]] = []
         best_row: dict[str, float | int] | None = None
         best_metrics: dict[str, float] | None = None
@@ -260,7 +260,7 @@ def main() -> None:
             print(json.dumps(best_metrics, indent=2))
         return
 
-    # Single-config training (no grid search).
+    # Huấn luyện cấu hình đơn lẻ (không tìm kiếm lưới).
     model: ALSModel = train(
         interactions=train_matrix,
         n_factors=LATENT_FACTORS,

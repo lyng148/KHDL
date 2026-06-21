@@ -1,42 +1,42 @@
-"""Model-agnostic ranking metrics.
+"""Các chỉ số xếphang độc lập với mô hình (Model-agnostic ranking metrics).
 
-I/O contract (minimal):
-- Input to each metric:
-  - y_true: dict[user_id -> set(video_id)] or equivalent structure
-  - y_pred: dict[user_id -> list(video_id)] ranked list
-  - k: int cutoff
-- Output:
-  - single float score per metric in [0, 1]
+Hợp đồng I/O (tối giản):
+- Đầu vào cho mỗi chỉ số:
+  - y_true: dict[user_id -> set(video_id)] hoặc cấu trúc tương đương
+  - y_pred: dict[user_id -> list(video_id)] danh sách được xếp hạng
+  - k: int ngưỡng cắt (cutoff)
+- Đầu ra:
+  - một điểm số float duy nhất cho mỗi chỉ số trong khoảng [0, 1]
 
-Expected metrics:
+Các chỉ số mong đợi:
 - recall_at_k
 - ndcg_at_k
 - hit_rate_at_k
 - map_at_k
 
 ==================================================
-USAGE GUIDE FOR OTHER TEAM MEMBERS (ALS, SVD, etc.)
+HƯỚNG DẪN SỬ DỤNG CHO CÁC THÀNH VIÊN KHÁC (ALS, SVD, v.v.)
 ==================================================
-Please do not write your own evaluation loops in the
-run_xxx.py scripts. Instead, import these functions!
+Vui lòng không tự viết các vòng lặp đánh giá của riêng bạn trong các
+tệp run_xxx.py. Thay vào đó, hãy import các hàm này!
 
-Usage Example:
+Ví dụ sử dụng:
 --------------
 from evaluation.metrics import recall_at_k, ndcg_at_k, map_at_k
 
-# 1. Load ground truth (y_true) from test_ground_truth.json
+# 1. Tải Ground Truth (Dữ liệu thực tế) từ test_ground_truth.json
 import json
 with open("../data/processed/test_ground_truth.json", "r") as f:
     gt_raw = json.load(f)
 y_true = {int(k): int(v) for k, v in gt_raw.items()}
 
-# 2. Convert your prediction DataFrame into y_pred dictionary
-# Example logic:
+# 2. Chuyển đổi DataFrame dự đoán của bạn thành từ điển y_pred
+# Logic ví dụ:
 # y_pred = {}
 # for row in rec_df.itertuples(index=False):
 #     y_pred.setdefault(int(row.user_id), []).append(int(row.video_id))
 
-# 3. Calculate metrics
+# 3. Tính toán các chỉ số
 recall_50 = recall_at_k(y_true, y_pred, k=50)
 ndcg_50 = ndcg_at_k(y_true, y_pred, k=50)
 map_50 = map_at_k(y_true, y_pred, k=50)
@@ -48,7 +48,7 @@ import numpy as np
 
 
 def recall_at_k(y_true: dict[int, int], y_pred: dict[int, list[int]], k: int = 10) -> float:
-    """Return Recall@k."""
+    """Trả về Recall@k."""
     vals = []
     for user, item in y_true.items():
         preds = y_pred.get(user, [])[:k]
@@ -57,7 +57,7 @@ def recall_at_k(y_true: dict[int, int], y_pred: dict[int, list[int]], k: int = 1
 
 
 def ndcg_at_k(y_true: dict[int, int], y_pred: dict[int, list[int]], k: int = 10) -> float:
-    """Return NDCG@k."""
+    """Trả về NDCG@k."""
     vals = []
     for user, item in y_true.items():
         preds = y_pred.get(user, [])[:k]
@@ -70,12 +70,12 @@ def ndcg_at_k(y_true: dict[int, int], y_pred: dict[int, list[int]], k: int = 10)
 
 
 def hit_rate_at_k(y_true: dict[int, int], y_pred: dict[int, list[int]], k: int = 10) -> float:
-    """Return HitRate@k."""
+    """Trả về HitRate@k."""
     return recall_at_k(y_true, y_pred, k)
 
 
 def map_at_k(y_true: dict[int, int], y_pred: dict[int, list[int]], k: int = 10) -> float:
-    """Return MAP@k."""
+    """Trả về MAP@k."""
     vals = []
     for user, item in y_true.items():
         preds = y_pred.get(user, [])[:k]
@@ -88,12 +88,12 @@ def map_at_k(y_true: dict[int, int], y_pred: dict[int, list[int]], k: int = 10) 
 
 
 def mrr_at_k(y_true: dict[int, int], y_pred: dict[int, list[int]], k: int = 10) -> float:
-    """Return MRR@k (equivalent to MAP for leave-one-out but widely used terminology)."""
+    """Trả về MRR@k (tương đương với MAP cho leave-one-out nhưng là thuật ngữ được sử dụng rộng rãi)."""
     return map_at_k(y_true, y_pred, k)
 
 
 def item_coverage_at_k(y_pred: dict[int, list[int]], k: int = 10) -> int:
-    """Return Absolute Item Coverage@k (number of unique items recommended)."""
+    """Trả về Absolute Item Coverage@k (số lượng các mục độc nhất được gợi ý)."""
     recommended_items = set()
     for preds in y_pred.values():
         recommended_items.update(preds[:k])
@@ -101,9 +101,9 @@ def item_coverage_at_k(y_pred: dict[int, list[int]], k: int = 10) -> int:
 
 
 # -------------------------------------------------------------
-# AUTOMATED EVALUATION PIPELINE
-# Run this script directly to recursively scan outputs/model_predictions
-# and generate json metrics + comparison plot.
+# ĐƯỜNG ỐNG ĐÁNH GIÁ TỰ ĐỘNG
+# Chạy trực tiếp script này để quét đệ quy thư mục outputs/model_predictions
+# và tạo các chỉ số JSON + biểu đồ so sánh.
 # -------------------------------------------------------------
 import json
 import argparse
@@ -111,7 +111,7 @@ import pandas as pd
 from pathlib import Path
 import sys
 
-# Ensure current directory is in path so we can import evaluation.metrics
+# Đảm bảo thư mục hiện tại nằm trong path để chúng ta có thể import evaluation.metrics
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
@@ -127,9 +127,9 @@ except ImportError:
 
 def evaluate_model(pred_path: str, gt_path: str, output_path: str, k_list: list = [10, 20, 50, 100]):
     """
-    Phase 1: Calculate metrics for a single model.
-    Reads a single prediction file (CSV format), compares it with Ground Truth,
-    calculates evaluation metrics, and saves as an independent JSON file.
+    Giai đoạn 1: Tính toán các chỉ số cho một mô hình đơn lẻ.
+    Đọc một tệp dự đoán duy nhất (định dạng CSV hoặc Parquet), so sánh với Ground Truth,
+    tính toán các chỉ số đánh giá, và lưu dưới dạng một tệp JSON độc lập.
     """
     pred_file = Path(pred_path)
     if not pred_file.exists():
@@ -138,12 +138,12 @@ def evaluate_model(pred_path: str, gt_path: str, output_path: str, k_list: list 
         
     print(f"Evaluating {pred_file.name}...")
 
-    # Load Ground Truth
+    # Tải Ground Truth (Dữ liệu thực tế)
     with open(gt_path, "r") as f:
         gt_raw = json.load(f)
     y_true = {int(k): int(v) for k, v in gt_raw.items()}
 
-    # Load Predictions
+    # Tải các dự đoán (Predictions)
     if str(pred_file).endswith('.parquet'):
         rec_df = pd.read_parquet(pred_file, engine='fastparquet')
     else:
@@ -155,8 +155,8 @@ def evaluate_model(pred_path: str, gt_path: str, output_path: str, k_list: list 
         if u in y_true:
             y_pred.setdefault(u, []).append(v)
 
-    # Calculate Metrics
-    # Use stem (filename without extension) and applying replacements to get a clean model name
+    # Tính toán chỉ số
+    # Sử dụng stem (tên tệp không có phần mở rộng) và áp dụng thay thế để lấy tên mô hình sạch
     model_name = pred_file.name.replace("_recommendations.cf", "").replace("_recommendations.csv", "").replace("_recommendations.parquet", "").replace(".csv", "").replace(".parquet", "")
     metrics = {"model": model_name}
     
@@ -166,7 +166,7 @@ def evaluate_model(pred_path: str, gt_path: str, output_path: str, k_list: list 
         metrics[f"mrr@{k}"] = mrr_at_k(y_true, y_pred, k=k)
         metrics[f"coverage@{k}"] = item_coverage_at_k(y_pred, k=k)
 
-    # Save to JSON
+    # Lưu vào tệp JSON
     with open(output_path, "w") as f:
         json.dump(metrics, f, indent=4)
     print(f"  -> Metrics saved to {Path(output_path).name}")
@@ -174,10 +174,10 @@ def evaluate_model(pred_path: str, gt_path: str, output_path: str, k_list: list 
 
 
 def generate_markdown_report(summary_df: pd.DataFrame, eval_dir: Path):
-    """Generates an analytical Markdown report for the final paper."""
+    """Tạo báo cáo phân tích định dạng Markdown cho bài viết cuối cùng."""
     report_path = eval_dir / "evaluation_report.md"
     
-    # Sort models by NDCG@50
+    # Sắp xếp các mô hình theo NDCG@50
     sorted_df = summary_df.sort_values(by="ndcg@50", ascending=False)
     best_ndcg_model = sorted_df.iloc[0]["model"]
     best_ndcg_score = sorted_df.iloc[0]["ndcg@50"]
@@ -195,11 +195,11 @@ def generate_markdown_report(summary_df: pd.DataFrame, eval_dir: Path):
         
         f.write("## 2. Quantitative Comparison Table\n")
         f.write("The following table presents the full metrics across different cutoff points (K).\n\n")
-        # Try to use pandas to_markdown which requires tabulate
+        # Thử sử dụng to_markdown của pandas (yêu cầu thư viện tabulate)
         try:
             f.write(summary_df.to_markdown(index=False) + "\n\n")
         except ImportError:
-            # Fallback if tabulate is not available
+            # Phương án dự phòng nếu tabulate không khả dụng
             f.write(summary_df.to_csv(index=False) + "\n\n")
         
         f.write("## 3. Visual Analysis\n")
@@ -236,8 +236,8 @@ def generate_markdown_report(summary_df: pd.DataFrame, eval_dir: Path):
 
 def compare_and_plot_models(eval_dir: Path, all_metrics: list):
     """
-    Phase 2: Model comparison, visualization, and paper report generation.
-    Generates summary CSV, multiple plots, and an analytical Markdown document.
+    Giai đoạn 2: So sánh mô hình, trực quan hóa và tạo báo cáo bài viết.
+    Tạo tệp CSV tóm tắt, nhiều biểu đồ và một tài liệu Markdown phân tích.
     """
     if not all_metrics:
         print("No metrics available to compare.")
@@ -251,15 +251,15 @@ def compare_and_plot_models(eval_dir: Path, all_metrics: list):
     print("\nOverview:")
     print(summary_df.to_string(index=False))
 
-    # Generate Markdown Report inside evaluation subfolder
+    # Tạo báo cáo Markdown bên trong thư mục con evaluation
     generate_markdown_report(summary_df, eval_dir)
 
-    # Draw comparison plots
+    # Vẽ các biểu đồ so sánh
     if PLOT_AVAILABLE:
         print("\n--- Generating Rich Visualizations for Paper ---")
         sns.set_theme(style="whitegrid", font_scale=1.1)
         
-        # Plot 1: Bar Plot for K=50
+        # Biểu đồ 1: Biểu đồ cột cho K=50
         try:
             plot_df = summary_df[["model", "recall@50", "ndcg@50", "mrr@50"]].copy()
             plot_df = plot_df.melt(id_vars="model", var_name="Metric", value_name="Score")
@@ -277,12 +277,12 @@ def compare_and_plot_models(eval_dir: Path, all_metrics: list):
         except KeyError as e:
             print(f"Skipping bar plot generation. {e}")
 
-        # Plot 4: Diversity vs Accuracy Tradeoff scatter plot
+        # Biểu đồ 4: Biểu đồ phân tán đánh đổi giữa Độ đa dạng và Độ chính xác
         try:
             plt.figure(figsize=(10, 6))
             sns.scatterplot(data=summary_df, x="coverage@50", y="ndcg@50", hue="model", s=250, palette="Set2", style="model")
             
-            # Add labels to points
+            # Thêm nhãn cho các điểm
             for i, row in summary_df.iterrows():
                 plt.text(row["coverage@50"] * 1.01, row["ndcg@50"] * 1.0, row["model"], 
                          horizontalalignment='left', size='small', color='black', weight='semibold')
@@ -299,12 +299,12 @@ def compare_and_plot_models(eval_dir: Path, all_metrics: list):
         except KeyError as e:
             print(f"Skipping trade-off plot generation. {e}")
 
-        # Plot 5: Radar Chart for Multi-dimensional comparison
+        # Biểu đồ 5: Biểu đồ Radar để so sánh nhiều chiều
         try:
             radar_cols = ["recall@50", "ndcg@50", "mrr@50", "coverage@50"]
             radar_df = summary_df[["model"] + radar_cols].copy()
             
-            # Min-Max Scale for Radar bounds [0, 1]
+            # Chuẩn hóa Min-Max cho phạm vi biểu đồ Radar [0, 1]
             for col in radar_cols:
                 col_min = radar_df[col].min()
                 col_max = radar_df[col].max()
@@ -340,14 +340,14 @@ def compare_and_plot_models(eval_dir: Path, all_metrics: list):
         except Exception as e:
             print(f"Skipping radar chart generation. {e}")
 
-        # Helper function for Plot 2 & 3: Trend lines
+        # Hàm bổ trợ cho Biểu đồ 2 & 3: Đường xu hướng
         def plot_trend_line(metric_prefix: str, output_filename: str, title: str):
             columns = ["model"] + [f"{metric_prefix}@{k}" for k in [10, 20, 50, 100] if f"{metric_prefix}@{k}" in summary_df.columns]
             if len(columns) <= 1:
                 return
             
             trend_df = summary_df[columns].copy()
-            # Rename columns to just K values for x-axis scale representation
+            # Đổi tên cột thành các giá trị K để đại diện cho trục hoành
             rename_map = {f"{metric_prefix}@{k}": k for k in [10, 20, 50, 100] if f"{metric_prefix}@{k}" in summary_df.columns}
             trend_df.rename(columns=rename_map, inplace=True)
             trend_df = trend_df.melt(id_vars="model", var_name="K", value_name="Score")
@@ -386,28 +386,28 @@ def main():
     eval_dir.mkdir(parents=True, exist_ok=True)
 
     print("===== PHASE 1: EVALUATE INDIVIDUAL MODELS =====")
-    # Find all prediction files (.cf, .csv, etc.)
+    # Tìm tất cả các tệp dự đoán (.cf, .csv, v.v.)
     pred_files = list(preds_dir.glob("*_recommendations.*"))
     all_metrics = []
     if not pred_files:
         print(f"No prediction files found in {preds_dir}")
     else:
         for pred_file in pred_files:
-            # Extract plain model name prefix
+            # Trích xuất tiền tố tên mô hình
             model_name = pred_file.name.replace("_recommendations.cf", "").replace("_recommendations.csv", "").replace("_recommendations.parquet", "").replace(".csv", "").replace(".parquet", "")
             
-            # Create a specific subdirectory for each model
+            # Tạo thư mục con riêng cho từng mô hình
             model_eval_dir = eval_dir / model_name
             model_eval_dir.mkdir(parents=True, exist_ok=True)
             output_json = model_eval_dir / f"{model_name}_metrics.json"
             
-            # Compute metrics for individual model
+            # Tính toán chỉ số cho từng mô hình
             metrics = evaluate_model(pred_file, gt_path, output_json)
             if metrics:
                 all_metrics.append(metrics)
 
     print("\n===== PHASE 2: COMPARE & PLOT =====")
-    # Compare, summarize, and plot based on collected metrics
+    # So sánh, tóm tắt và vẽ biểu đồ dựa trên các chỉ số thu thập được
     compare_and_plot_models(eval_dir, all_metrics)
 
 

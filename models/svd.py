@@ -1,7 +1,7 @@
-"""SVD-based collaborative filtering model for implicit feedback.
+"""Mô hình lọc cộng tác dựa trên SVD cho phản hồi ẩn.
 
-Tunable parameters are intentionally exposed so run scripts can perform
-systematic hyper-parameter search.
+Các tham số có thể tinh chỉnh được để lộ có chủ ý để các script chạy có thể thực hiện
+tìm kiếm siêu tham số một cách hệ thống.
 """
 
 from __future__ import annotations
@@ -18,12 +18,12 @@ from sklearn.preprocessing import normalize
 
 @dataclass
 class SVDModel:
-    """Container for trained SVD artifacts."""
+    """Bộ chứa cho các artifact SVD đã huấn luyện."""
 
     train_matrix: sp.csr_matrix
-    # (n_users, k) – user factors scaled by singular values
+    # (n_users, k) – nhân tử người dùng được quy đổi theo các trị riêng (singular values)
     U: np.ndarray
-    Vt: np.ndarray          # (k, n_items) – item factors
+    Vt: np.ndarray          # (k, n_items) – nhân tử mục
     item_popularity: np.ndarray
 
 
@@ -32,20 +32,20 @@ def _preprocess(
     use_idf: bool = True,
     normalize_rows: bool = True,
 ) -> sp.csr_matrix:
-    """Clean and weight the user-item matrix before SVD decomposition.
+    """Làm sạch và gán trọng số cho ma trận người dùng-mục trước khi phân tích SVD.
 
-    Steps (matching the notebook preprocessing):
-    1. Remove explicit zeros left over from sparse storage.
-    2. Binarize – implicit feedback signals engagement, not quantity.
-    3. IDF column weighting – down-weight globally popular items so the
-       model focuses on individual taste rather than popularity.
-    4. L2 row normalization – equalize user activity levels so heavy
-       listeners do not dominate the latent space.
+    Các bước (khớp với tiền xử lý trong notebook):
+    1. Loại bỏ các giá trị không rõ ràng còn sót lại từ lưu trữ thưa.
+    2. Nhị phân hóa – tín hiệu phản hồi ẩn thể hiện sự tương tác, không phải số lượng.
+    3. Gán trọng số cột IDF – giảm trọng số các mục phổ biến toàn cục để
+       mô hình tập trung vào sở thích cá nhân thay vì mức độ phổ biến.
+    4. Chuẩn hóa hàng L2 – cân bằng mức độ hoạt động của người dùng để các người dùng
+       hoạt động mạnh không chi phối không gian ẩn.
     """
     x = x.copy().astype(np.float32)
     x.eliminate_zeros()
 
-    # Binarize: implicit feedback only tells us *whether* a user engaged
+    # Nhị phân hóa: phản hồi ẩn chỉ cho biết liệu người dùng có tương tác hay không
     x.data = np.ones_like(x.data, dtype=np.float32)
 
     if use_idf:
@@ -59,7 +59,6 @@ def _preprocess(
     return x
 
 
-
 def train(
     interactions: sp.csr_matrix,
     n_components: int = 100,
@@ -67,22 +66,22 @@ def train(
     use_idf: bool = True,
     normalize_rows: bool = True,
 ) -> SVDModel:
-    """Fit a Truncated SVD model on the user-item interaction matrix.
+    """Khớp mô hình Truncated SVD trên ma trận tương tác người dùng-mục.
 
-    Parameters
+    Tham số
     ----------
     interactions:
-        User-item CSR matrix (raw counts or binary).
+        Ma trận CSR người dùng-mục (tần suất thô hoặc nhị phân).
     n_components:
-        Number of latent factors (k). Larger k captures more variance but
-        risks overfitting. Grid-search recommended range: 1–300.
+        Số lượng nhân tử ẩn (k). k lớn hơn sẽ nắm bắt được nhiều phương sai hơn nhưng
+        có nguy cơ quá khớp. Phạm vi tìm kiếm lưới được khuyến nghị: 1–300.
     random_state:
-        Seed for TruncatedSVD reproducibility.
+        Seed cho khả năng tái lập của TruncatedSVD.
     use_idf:
-        Apply IDF column weighting to down-weight globally popular items.
+        Áp dụng trọng số cột IDF để giảm trọng số các mục phổ biến toàn cục.
     normalize_rows:
-        L2-normalize user rows so heavy listeners do not dominate the
-        latent space.
+        Chuẩn hóa L2 cho các hàng người dùng để các người dùng hoạt động mạnh không
+        chi phối không gian ẩn.
     """
     if not sp.isspmatrix_csr(interactions):
         interactions = interactions.tocsr()
@@ -93,7 +92,7 @@ def train(
     x_prep = _preprocess(x, use_idf=use_idf, normalize_rows=normalize_rows)
 
     svd = TruncatedSVD(n_components=n_components, random_state=random_state)
-    # (n_users, k), already scaled by singular values
+    # (n_users, k), đã được quy đổi theo các trị riêng
     U = svd.fit_transform(x_prep)
     Vt = svd.components_            # (k, n_items)
 
@@ -103,27 +102,26 @@ def train(
     return SVDModel(train_matrix=x, U=U, Vt=Vt, item_popularity=item_popularity)
 
 
-
 def predict(
     model: SVDModel,
     user_ids=None,
     k: int = 10,
     popularity_penalty_gamma: float = 0.0,
 ) -> pd.DataFrame:
-    """Generate top-k item recommendations for each user.
+    """Tạo gợi ý top-k mục cho mỗi người dùng.
 
-    Parameters
+    Tham số
     ----------
     model:
-        Trained SVDModel artifact.
+        Artifact SVDModel đã huấn luyện.
     user_ids:
-        Iterable of integer user row indices to score.  Defaults to all
-        users present in the training matrix.
+        Danh sách lặp các chỉ mục hàng người dùng để tính điểm. Mặc định là tất cả
+        người dùng có mặt trong ma trận huấn luyện.
     k:
-        Number of recommendations per user.
+        Số lượng gợi ý cho mỗi người dùng.
     popularity_penalty_gamma:
-        If > 0, penalize popular items by dividing scores by
-        log(1 + pop)^gamma, mirroring the ItemCF popularity penalty.
+        Nếu > 0, phạt các mục phổ biến bằng cách chia điểm số cho
+        log(1 + pop)^gamma, tương tự như hình phạt phổ biến của ItemCF.
     """
     x = model.train_matrix
     item_popularity = model.item_popularity
@@ -136,7 +134,7 @@ def predict(
     n_items = x.shape[1]
     cand = min(k, n_items)
 
-    # Score all query users in one matrix multiply: (n_query, k) @ (k, n_items)
+    # Tính điểm cho tất cả người dùng truy vấn bằng một phép nhân ma trận duy nhất: (n_query, k) @ (k, n_items)
     U_sub = model.U[user_ids]
     scores = U_sub @ model.Vt       # (n_query, n_items)
 
@@ -147,7 +145,7 @@ def predict(
         pop_penalty[pop_penalty == 0.0] = 1.0
         scores = scores / pop_penalty[np.newaxis, :]
 
-    # Mask items already seen in training
+    # Che các mục đã thấy trong huấn luyện
     seen_mask = x[user_ids].toarray().astype(bool)
     scores[seen_mask] = -np.inf
 

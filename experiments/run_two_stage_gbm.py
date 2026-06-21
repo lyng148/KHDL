@@ -1,22 +1,22 @@
-"""Two-stage recommendation with ALS + gradient boosting re-ranking.
+"""Gợi ý hai giai đoạn với ALS + tái xếp hạng gradient boosting.
 
-Stage 1 (already implemented elsewhere):
-    - ALS generates top-K candidate items per user from the implicit
-      interaction matrix (train_matrix.npz).
+Giai đoạn 1 (đã được triển khai ở nơi khác):
+    - ALS tạo các mục ứng cử viên top-K cho mỗi người dùng từ ma trận
+      tương tác ẩn (train_matrix.npz).
 
-Stage 2 (this script):
-    - Build a feature table for each (user, item) candidate using:
-        * ALS score and rank.
-        * ItemCF score and rank (if available).
-        * User interaction count.
-        * Item popularity.
-    - Train a GradientBoostingClassifier to predict whether a candidate
-      is the held-out ground-truth item (label = 1).
-    - Re-rank ALS candidates by the GBM score.
-    - Evaluate Recall@K / HitRate@K / NDCG@K / MAP@K and save outputs.
+Giai đoạn 2 (script này):
+    - Xây dựng bảng đặc trưng cho mỗi ứng cử viên (user, item) sử dụng:
+        * Điểm số và thứ hạng ALS.
+        * Điểm số và thứ hạng ItemCF (nếu có).
+        * Số lượng tương tác của người dùng.
+        * Độ phổ biến của mục.
+    - Huấn luyện một GradientBoostingClassifier để dự đoán xem một ứng cử viên
+      có phải là mục dữ liệu thực tế (ground-truth) bị giữ lại hay không (label = 1).
+    - Tái xếp hạng các ứng cử viên ALS theo điểm số GBM.
+    - Đánh giá Recall@K / HitRate@K / NDCG@K / MAP@K và lưu trữ kết quả đầu ra.
 
-This does not modify the ALS implementation; it only consumes the
-existing ALS and ItemCF outputs.
+Điều này không làm thay đổi triển khai ALS; nó chỉ tiêu thụ các
+đầu ra ALS và ItemCF hiện có.
 """
 
 from __future__ import annotations
@@ -99,13 +99,13 @@ def _evaluate_multi_k(
 
 
 def _load_side_feature_tables() -> tuple[pd.DataFrame | None, pd.DataFrame | None]:
-    """Load user and item side-feature tables if present.
+    """Tải các bảng đặc trưng phụ của người dùng và mục nếu có.
 
-    This function is intentionally conservative:
-    - It only pulls in numeric / already-encoded columns that are
-      broadly useful for ranking (no raw IDs or string ranges).
-    - It returns None if a file is missing so the main pipeline
-      can gracefully fall back to the existing feature set.
+    Hàm này được thiết kế thận trọng:
+    - Nó chỉ lấy các cột số / đã được mã hóa có ích
+      rộng rãi cho việc xếp hạng (không có ID thô hoặc dải chuỗi).
+    - Nó trả về None nếu thiếu tệp để đường ống chính có thể
+      tự động quay về tập đặc trưng hiện có.
     """
     user_path = PROJECT_ROOT / "data/raw/user_features_pure.csv"
     video_basic_path = PROJECT_ROOT / "data/raw/video_features_basic_pure.csv"
@@ -117,7 +117,7 @@ def _load_side_feature_tables() -> tuple[pd.DataFrame | None, pd.DataFrame | Non
     if user_path.exists():
         tmp = pd.read_csv(user_path)
 
-        # Keep numeric / one-hot style columns only.
+        # Chỉ giữ các cột kiểu số / one-hot.
         base_user_numeric = [
             "is_lowactive_period",
             "is_live_streamer",
@@ -137,7 +137,7 @@ def _load_side_feature_tables() -> tuple[pd.DataFrame | None, pd.DataFrame | Non
         parts: list[pd.DataFrame] = []
         if video_basic_path.exists():
             vb = pd.read_csv(video_basic_path)
-            # Drop high-cardinality IDs and string columns; keep numeric basics.
+            # Bỏ các ID có lực lượng (cardinality) cao và các cột chuỗi; giữ các đặc trưng số cơ bản.
             drop_cols = {"author_id", "video_type", "upload_dt", "upload_type", "music_id", "tag"}
             vb = vb[[c for c in vb.columns if c not in drop_cols]]
             parts.append(vb)
@@ -174,12 +174,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--als-predictions",
         type=Path,
-        default=PROJECT_ROOT / "outputs/model_predictions/als_recommendations.csv",
+        default=PROJECT_ROOT / "outputs/model_predictions/als_recommendations.parquet",
     )
     parser.add_argument(
         "--itemcf-predictions",
         type=Path,
-        default=PROJECT_ROOT / "outputs/model_predictions/itemcf_recommendations.cf",
+        default=PROJECT_ROOT / "outputs/model_predictions/itemcf_recommendations.parquet",
     )
     parser.add_argument(
         "--pred-dir",
@@ -205,11 +205,11 @@ def _build_feature_table(
     als_df: pd.DataFrame,
     itemcf_df: pd.DataFrame | None,
 ) -> pd.DataFrame:
-    """Construct feature table for GBM from ALS, ItemCF, and side features."""
+    """Xây dựng bảng đặc trưng cho GBM từ ALS, ItemCF và các đặc trưng phụ."""
     als_df = als_df.copy()
     als_df.rename(columns={"score": "als_score", "rank": "als_rank"}, inplace=True)
 
-    # Merge ItemCF scores if available.
+    # Hợp nhất điểm số ItemCF nếu có.
     if itemcf_df is not None and not itemcf_df.empty:
         tmp = itemcf_df.rename(columns={"score": "itemcf_score", "rank": "itemcf_rank"})[
             ["user_id", "video_id", "itemcf_score", "itemcf_rank"]
@@ -220,7 +220,7 @@ def _build_feature_table(
         feat_df["itemcf_score"] = np.nan
         feat_df["itemcf_rank"] = np.nan
 
-    # User/item-level statistics from the interaction matrix.
+    # Thống kê cấp độ người dùng/mục từ ma trận tương tác.
     train_matrix = train_matrix.tocsr()
     user_interactions = np.diff(train_matrix.indptr).astype(np.int32)
     item_popularity = np.asarray(train_matrix.sum(axis=0)).ravel().astype(np.float32)
@@ -228,18 +228,18 @@ def _build_feature_table(
     feat_df["user_interactions"] = user_interactions[feat_df["user_id"].values]
     feat_df["item_popularity"] = item_popularity[feat_df["video_id"].values]
 
-    # Fill any missing ItemCF values with neutral defaults.
+    # Điền bất kỳ giá trị ItemCF nào bị thiếu bằng các giá trị mặc định trung tính.
     feat_df["itemcf_score"] = feat_df["itemcf_score"].fillna(0.0)
     feat_df["itemcf_rank"] = feat_df["itemcf_rank"].fillna(999.0)
 
     # ------------------------------------------------------------------
-    # Join user / item side features from KuaiRand tables (if available).
-    # We map original IDs to matrix indices via user_map/item_map and
-    # then merge by those indices so ALS, ItemCF, and GBM stay aligned.
+    # Nối các đặc trưng phụ của người dùng / mục từ các bảng KuaiRand (nếu có).
+    # Chúng tôi ánh xạ các ID gốc sang chỉ mục ma trận qua user_map/item_map và
+    # sau đó hợp nhất theo các chỉ mục đó để ALS, ItemCF và GBM luôn nhất quán.
     # ------------------------------------------------------------------
     user_side, item_side = _load_side_feature_tables()
 
-    # Load mappings from original ids -> matrix indices.
+    # Tải ánh xạ từ id gốc -> chỉ mục ma trận.
     user_map_path = PROJECT_ROOT / "data/processed/user_map.json"
     item_map_path = PROJECT_ROOT / "data/processed/item_map.json"
 
@@ -258,7 +258,7 @@ def _build_feature_table(
         user_side = user_side.dropna(subset=["user_index"])
         user_side["user_index"] = user_side["user_index"].astype(int)
 
-        # Prefix feature columns for clarity.
+        # Thêm tiền tố vào các cột đặc trưng để làm rõ.
         rename_cols = {
             c: f"user_{c}"
             for c in user_side.columns
@@ -301,14 +301,14 @@ def _build_feature_table(
         )
         feat_df.drop(columns=["item_index"], inplace=True)
 
-    # Fill any remaining NaNs in side features with neutral defaults.
+    # Điền bất kỳ giá trị NaN còn lại trong các đặc trưng phụ bằng các giá trị mặc định trung tính.
     side_feature_cols = [
         c for c in feat_df.columns if c.startswith("user_") or c.startswith("item_")
     ]
     if side_feature_cols:
         feat_df[side_feature_cols] = feat_df[side_feature_cols].fillna(0.0)
 
-    # Label: 1 if this (user, item) pair is the ground-truth next item.
+    # Nhãn: 1 nếu cặp (user, item) này là mục tiếp theo của dữ liệu thực tế (ground-truth).
     gt_arr = np.array([y_true.get(int(u), -1) for u in feat_df["user_id"].values])
     feat_df["label"] = (feat_df["video_id"].values == gt_arr).astype(np.int32)
 
@@ -327,11 +327,17 @@ def main() -> None:
         gt_raw = json.load(f)
     y_true: Dict[int, int] = {int(k): int(v) for k, v in gt_raw.items()}
 
-    als_df = pd.read_csv(args.als_predictions)
+    if str(args.als_predictions).endswith(".parquet"):
+        als_df = pd.read_parquet(args.als_predictions)
+    else:
+        als_df = pd.read_csv(args.als_predictions)
 
     itemcf_df: pd.DataFrame | None
     if args.itemcf_predictions.exists():
-        itemcf_df = pd.read_csv(args.itemcf_predictions)
+        if str(args.itemcf_predictions).endswith(".parquet"):
+            itemcf_df = pd.read_parquet(args.itemcf_predictions)
+        else:
+            itemcf_df = pd.read_csv(args.itemcf_predictions)
     else:
         itemcf_df = None
 
@@ -346,7 +352,7 @@ def main() -> None:
         "item_popularity",
     ]
 
-    # Automatically pick numeric side-feature columns we added above.
+    # Tự động chọn các cột đặc trưng phụ kiểu số mà chúng ta đã thêm ở trên.
     side_feature_cols = [
         c
         for c in feat_df.columns
@@ -363,7 +369,7 @@ def main() -> None:
         random_state=42,
     )
 
-    # Score all candidates and construct a re-ranked recommendation list.
+    # Tính điểm cho tất cả ứng cử viên và xây dựng danh sách gợi ý được xếp hạng lại.
     feat_df = feat_df.copy()
     feat_df["gbm_score"] = score_candidates(model, feat_df)
 
@@ -391,24 +397,24 @@ def main() -> None:
     y_pred = _make_pred_dict(rec_df)
     metrics = _evaluate_multi_k(y_true, y_pred, EVAL_K)
 
-    # Feature importances for interpretability.
+    # Độ quan trọng của đặc trưng để giải thích mô hình.
     importances = dict(
         zip(model.feature_columns, model.gbm.feature_importances_.tolist()),
     )
 
-    pred_path = args.pred_dir / "two_stage_gbm_recommendations.csv"
+    pred_path = args.pred_dir / "two_stage_gbm_recommendations.parquet"
     metrics_path = args.eval_dir / "two_stage_gbm_metrics.json"
     model_path = args.model_dir / "two_stage_gbm_model.pkl"
     fi_path = args.eval_dir / "two_stage_gbm_feature_importances.json"
 
-    rec_df.to_csv(pred_path, index=False)
+    rec_df.to_parquet(pred_path, index=False)
     with open(metrics_path, "w") as f:
         json.dump(metrics, f, indent=2)
 
     with open(fi_path, "w") as f:
         json.dump(importances, f, indent=2)
 
-    # Persist the model via pickle for potential reuse.
+    # Lưu trữ lâu dài mô hình qua pickle để tái sử dụng sau này.
     import pickle
 
     with open(model_path, "wb") as f:
