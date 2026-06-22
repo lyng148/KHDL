@@ -1,8 +1,8 @@
-"""Temporary popularity baseline evaluator (reference only).
+"""Trình đánh giá baseline độ phổ biến tạm thời (chỉ dùng để tham khảo).
 
-This script intentionally does not use or modify models/popularity.py.
-It reads processed artifacts and reports ranking metrics for a global
-popularity recommender with per-user seen-item filtering.
+Script này cố ý không sử dụng hoặc sửa đổi models/popularity.py.
+Nó đọc các artifact đã xử lý và báo cáo các chỉ số xếp hạng cho một
+bộ gợi ý độ phổ biến toàn cục với bộ lọc các mục đã xem theo từng người dùng.
 """
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ def map_at_k(y_true: dict[int, int], y_pred: dict[int, list[int]], k: int) -> fl
 
 
 def build_popularity_rankings(train_matrix: sp.csr_matrix) -> np.ndarray:
-    # Popularity by interaction count (non-zero occurrences), not weight sum.
+    # Độ phổ biến theo số lượng tương tác (các lần xuất hiện khác không), không phải tổng trọng số.
     pop = np.bincount(train_matrix.indices, minlength=train_matrix.shape[1]).astype(np.float32)
     return np.argsort(-pop)
 

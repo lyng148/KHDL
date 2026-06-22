@@ -1,7 +1,7 @@
-"""Item-based collaborative filtering model for implicit feedback.
+"""Mô hình lọc cộng tác dựa trên mục (Item-based collaborative filtering) cho phản hồi ẩn.
 
-Tunable parameters are intentionally exposed so run scripts can perform
-systematic hyper-parameter search.
+Các tham số có thể tinh chỉnh được để lộ có chủ ý để các script chạy có thể thực hiện
+tìm kiếm siêu tham số một cách hệ thống.
 """
 
 # Ý tưởng rất ngắn gọn của file này:
@@ -28,7 +28,7 @@ import scipy.sparse as sp
 
 @dataclass
 class ItemCFModel:
-    """Container for trained ItemCF artifacts."""
+    """Bộ chứa cho các artifact ItemCF đã huấn luyện."""
 
     # Ma trận user-item đã dùng để train.
     # Mỗi hàng là 1 user, mỗi cột là 1 item/video, giá trị khác 0 nghĩa là user đã tương tác.
@@ -46,20 +46,22 @@ def _apply_significance_weight(
     co_counts: sp.csr_matrix,
     beta: float,
 ) -> sp.csr_matrix:
-    """Apply significance weighting using aligned co-occurrence lookups."""
-    # beta là "mức phạt" cho những cặp item có quá ít bằng chứng.
-    #
-    # Ví dụ item A và item B có vẻ giống nhau, nhưng chỉ có 1 user cùng xem cả hai.
-    # Trường hợp này chưa chắc đáng tin, có thể chỉ là trùng hợp.
-    #
-    # Công thức phạt là: co / (co + beta)
-    # - co = số user cùng xem cả 2 item
-    # - beta càng lớn -> phạt càng mạnh
-    # - beta = 0 -> không phạt gì cả
-    #
-    # Ví dụ beta = 10:
-    # - co = 1   -> hệ số phạt = 1 / (1 + 10) = 0.09, giảm rất mạnh
-    # - co = 100 -> hệ số phạt = 100 / (100 + 10) = 0.91, gần như giữ nguyên
+    """Áp dụng trọng số ý nghĩa (significance weighting) bằng cách sử dụng các tra cứu đồng xuất hiện được căn chỉnh.
+    
+    beta là "mức phạt" cho những cặp item có quá ít bằng chứng.
+    
+    Ví dụ item A và item B có vẻ giống nhau, nhưng chỉ có 1 user cùng xem cả hai.
+    Trường hợp này chưa chắc đáng tin, có thể chỉ là trùng hợp.
+    
+    Công thức phạt là: co / (co + beta)
+    - co = số user cùng xem cả 2 item
+    - beta càng lớn -> phạt càng mạnh
+    - beta = 0 -> không phạt gì cả
+    
+    Ví dụ beta = 10:
+    - co = 1   -> hệ số phạt = 1 / (1 + 10) = 0.09, giảm rất mạnh
+    - co = 100 -> hệ số phạt = 100 / (100 + 10) = 0.91, gần như giữ nguyên
+    """
     if beta <= 0.0:
         return sim
 
@@ -88,12 +90,14 @@ def _apply_significance_weight(
 
 
 def _row_topk(sparse_mat: sp.csr_matrix, topk: int) -> sp.csr_matrix:
-    """Keep only top-k values per row in a CSR matrix."""
-    # Hàm này giống như "lọc bạn thân nhất" cho mỗi item.
-    # Mỗi item có thể giống rất nhiều item khác, nhưng ta chỉ giữ top-k item giống nhất.
-    # Nhờ vậy model nhẹ hơn và dự đoán nhanh hơn.
-    # Các list này sẽ gom lại tọa độ (row, col, value) của những phần tử được giữ.
-    # Sau đó dùng chung để tạo lại ma trận sparse mới.
+    """Chỉ giữ lại top-k giá trị lớn nhất trên mỗi hàng trong ma trận CSR.
+    
+    Hàm này giống như "lọc bạn thân nhất" cho mỗi item.
+    Mỗi item có thể giống rất nhiều item khác, nhưng ta chỉ giữ top-k item giống nhất.
+    Nhờ vậy model nhẹ hơn và dự đoán nhanh hơn.
+    Các list này sẽ gom lại tọa độ (row, col, value) của những phần tử được giữ.
+    Sau đó dùng chung để tạo lại ma trận sparse mới.
+    """
     rows: list[int] = []
     cols: list[int] = []
     vals: list[float] = []
@@ -136,12 +140,14 @@ def _row_topk(sparse_mat: sp.csr_matrix, topk: int) -> sp.csr_matrix:
 
 
 def _apply_iuf(x: sp.csr_matrix) -> sp.csr_matrix:
-    """Apply inverse user frequency to down-weight globally popular items."""
-    # Hàm này giảm ảnh hưởng của item quá phổ biến.
-    # Ví dụ video "ai cũng xem" không nói nhiều về sở thích riêng của user,
-    # nên không nên để nó kéo recommendation quá mạnh.
-    # IUF = Inverse User Frequency, ý tưởng giống IDF trong search.
-    # Item nào quá phổ biến sẽ bị giảm trọng số, vì nó không nói lên sở thích riêng của user nhiều.
+    """Áp dụng tần suất người dùng nghịch đảo (inverse user frequency) để giảm trọng số các mục phổ biến toàn cục.
+    
+    Hàm này giảm ảnh hưởng của item quá phổ biến.
+    Ví dụ video "ai cũng xem" không nói nhiều về sở thích riêng của user,
+    nên không nên để nó kéo recommendation quá mạnh.
+    IUF = Inverse User Frequency, ý tưởng giống IDF trong search.
+    Item nào quá phổ biến sẽ bị giảm trọng số, vì nó không nói lên sở thích riêng của user nhiều.
+    """
     x = x.tocsr(copy=True)
     n_users = x.shape[0]
 
@@ -164,14 +170,16 @@ def _apply_iuf(x: sp.csr_matrix) -> sp.csr_matrix:
 
 
 def _bm25_weight(x: sp.csr_matrix, bm25_k1: float, bm25_b: float) -> sp.csr_matrix:
-    """Apply BM25-like weighting before similarity computation."""
-    # BM25 là một cách chấm trọng số trước khi tính similarity.
-    # Bạn có thể hiểu đơn giản:
-    # - item quá phổ biến -> giảm bớt sức nặng
-    # - user xem quá nhiều item -> cũng giảm bớt sức ảnh hưởng
-    # Mục tiêu là để similarity không bị lệch bởi các user/item quá "to".
-    # BM25 là cách gán trọng số quen thuộc trong Information Retrieval.
-    # Ở đây nó giúp cân bằng giữa item phổ biến/ít phổ biến và user xem nhiều/xem ít.
+    """Áp dụng trọng số tương tự BM25 trước khi tính toán độ tương đồng.
+    
+    BM25 là một cách chấm trọng số trước khi tính similarity.
+    Bạn có thể hiểu đơn giản:
+    - item quá phổ biến -> giảm bớt sức nặng
+    - user xem quá nhiều item -> cũng giảm bớt sức ảnh hưởng
+    Mục tiêu là để similarity không bị lệch bởi các user/item quá "to".
+    BM25 là cách gán trọng số quen thuộc trong Information Retrieval.
+    Ở đây nó giúp cân bằng giữa item phổ biến/ít phổ biến và user xem nhiều/xem ít.
+    """
     x = x.tocsr(copy=True)
     n_users, n_items = x.shape
 
@@ -209,12 +217,14 @@ def _bm25_weight(x: sp.csr_matrix, bm25_k1: float, bm25_b: float) -> sp.csr_matr
 
 
 def _adjust_user_center(x: sp.csr_matrix) -> sp.csr_matrix:
-    """Adjusted-cosine: subtract each user's non-zero mean from interacted items."""
-    # Hàm này chuẩn hóa theo từng user.
-    # Nếu một user có xu hướng tương tác rất nhiều hoặc điểm rất cao với mọi item,
-    # ta trừ đi trung bình của user đó để giảm bias cá nhân.
-    # Adjusted cosine trừ đi trung bình của từng user.
-    # Mục đích: giảm bias do có user tương tác rất "mạnh" hoặc rất "yếu" với tất cả item.
+    """Adjusted-cosine: trừ đi trung bình khác không của mỗi người dùng khỏi các mục đã tương tác.
+    
+    Hàm này chuẩn hóa theo từng user.
+    Nếu một user có xu hướng tương tác rất nhiều hoặc điểm rất cao với mọi item,
+    ta trừ đi trung bình của user đó để giảm bias cá nhân.
+    Adjusted cosine trừ đi trung bình của từng user.
+    Mục đích: giảm bias do có user tương tác rất "mạnh" hoặc rất "yếu" với tất cả item.
+    """
     x = x.tocsr(copy=True)
     for u in range(x.shape[0]):
         start = x.indptr[u]
@@ -240,17 +250,17 @@ def train(
     bm25_k1: float = 1.2,
     bm25_b: float = 0.75,
 ) -> ItemCFModel:
-    """Build item-item similarity from a user-item matrix.
+    """Xây dựng độ tương đồng mục-mục từ ma trận người dùng-mục.
 
-    Supported similarity modes:
-    - cosine: standard cosine over weighted implicit matrix.
-    - adjusted_cosine: remove user-level bias by centering each user row.
-    - jaccard: binary overlap / union on interacted items.
-    - bm25_cosine: BM25-style reweighting then cosine.
+    Các chế độ tương đồng được hỗ trợ:
+    - cosine: cosine tiêu chuẩn trên ma trận ẩn có trọng số.
+    - adjusted_cosine: loại bỏ định kiến cấp người dùng bằng cách căn giữa mỗi hàng người dùng.
+    - jaccard: trùng lặp / hợp nhị phân trên các mục đã tương tác.
+    - bm25_cosine: tính lại trọng số kiểu BM25 sau đó tính cosine.
 
-    Extra regularization options:
-    - use_iuf: penalize very popular items via inverse user frequency.
-    - significance_beta: significance weighting sim *= co_count/(co_count+beta).
+    Các tùy chọn chuẩn hóa bổ sung:
+    - use_iuf: phạt các mục quá phổ biến thông qua tần suất người dùng nghịch đảo.
+    - significance_beta: trọng số ý nghĩa sim *= co_count/(co_count+beta).
     """
     # Đây là hàm train chính.
     # Nói dễ hiểu: từ lịch sử user đã xem gì, hàm này tạo ra bảng "video nào giống video nào".
@@ -398,15 +408,17 @@ def predict(
     k: int = 10,
     popularity_penalty_gamma: float = 0.0,
 ):
-    """Generate top-k item recommendations for each user."""
-    # Đây là hàm dự đoán/gợi ý.
-    # Sau khi train đã có bảng item giống item, hàm này làm:
-    # 1. Nhìn các item user đã xem.
-    # 2. Cộng điểm các item giống với chúng.
-    # 3. Xóa các item user đã xem rồi.
-    # 4. Lấy k item điểm cao nhất.
-    # Nếu không truyền interactions mới, predict trên chính ma trận train.
-    # Nếu có truyền interactions, dùng nó làm lịch sử hiện tại của user.
+    """Tạo gợi ý top-k mục cho mỗi người dùng.
+    
+    Đây là hàm dự đoán/gợi ý.
+    Sau khi train đã có bảng item giống item, hàm này làm:
+    1. Nhìn các item user đã xem.
+    2. Cộng điểm các item giống với chúng.
+    3. Xóa các item user đã xem rồi.
+    4. Lấy k item điểm cao nhất.
+    Nếu không truyền interactions mới, predict trên chính ma trận train.
+    Nếu có truyền interactions, dùng nó làm lịch sử hiện tại của user.
+    """
     x = model.train_matrix if interactions is None else interactions.tocsr()
     sim = model.similarity
     item_popularity = model.item_popularity

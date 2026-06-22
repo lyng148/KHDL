@@ -1,6 +1,6 @@
-﻿"""Run script for SVD baseline on processed KuaiRand artifacts.
+"""Script chạy mô hình SVD baseline trên các artifact KuaiRand đã xử lý.
 
-All hyper-parameters live at the top for easy tuning.
+Tất cả các siêu tham số đều nằm ở trên cùng để dễ dàng tinh chỉnh.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from models.svd import predict, train  # noqa: E402
 
 
 # -----------------------------------------------------------------------------
-# Tunable Hyper-Parameters
+# Siêu tham số có thể tinh chỉnh
 # -----------------------------------------------------------------------------
 GRID_N_COMPONENTS = [50, 100, 150, 200, 250, 300]
 GRID_EVAL_K = [10, 20, 100, 200]
@@ -39,7 +39,7 @@ FIXED_RANDOM_STATE = 42
 POPULARITY_PENALTY_GAMMA = 0.0
 
 RUN_GRID_SEARCH = False
-# Keep internal evaluation off by default to avoid conflict with team evaluator.
+# Giữ đánh giá nội bộ ở chế độ tắt mặc định để tránh xung đột với bộ đánh giá của nhóm.
 RUN_EVALUATION = True
 
 
@@ -253,7 +253,7 @@ def main():
         print(json.dumps(best_by_recall100, indent=2))
         return
 
-    # Single-config run (default)
+    # Chạy cấu hình đơn lẻ (mặc định)
     model = train(
         interactions=train_matrix,
         n_components=GRID_N_COMPONENTS[0],

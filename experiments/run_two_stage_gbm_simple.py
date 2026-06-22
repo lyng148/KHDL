@@ -1,14 +1,14 @@
-"""Two-stage recommendation with ALS + simple GBM re-ranking (no side features).
+"""Gợi ý hai giai đoạn với ALS + tái xếp hạng GBM đơn giản (không có đặc trưng phụ).
 
-This script mirrors the original GBM setup that only uses:
-    - ALS score and rank.
-    - ItemCF score and rank (if available).
-    - User interaction count.
-    - Item popularity.
+Script này phản ánh thiết lập GBM ban đầu chỉ sử dụng:
+    - Điểm số và thứ hạng ALS.
+    - Điểm số và thứ hạng ItemCF (nếu có).
+    - Số lượng tương tác của người dùng.
+    - Độ phổ biến của mục.
 
-It is separated from ``run_two_stage_gbm.py`` so that the full
-side-feature model and this simpler variant can be run and compared
-independently without modifying each other.
+Nó được tách biệt khỏi ``run_two_stage_gbm.py`` để mô hình đặc trưng phụ đầy đủ
+và biến thể đơn giản này có thể được chạy và so sánh độc lập
+mà không làm thay đổi lẫn nhau.
 """
 
 from __future__ import annotations
@@ -107,12 +107,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--als-predictions",
         type=Path,
-        default=PROJECT_ROOT / "outputs/model_predictions/als_recommendations.csv",
+        default=PROJECT_ROOT / "outputs/model_predictions/als_recommendations.parquet",
     )
     parser.add_argument(
         "--itemcf-predictions",
         type=Path,
-        default=PROJECT_ROOT / "outputs/model_predictions/itemcf_recommendations.cf",
+        default=PROJECT_ROOT / "outputs/model_predictions/itemcf_recommendations.parquet",
     )
     parser.add_argument(
         "--pred-dir",
@@ -138,14 +138,14 @@ def _build_feature_table(
     als_df: pd.DataFrame,
     itemcf_df: pd.DataFrame | None,
 ) -> pd.DataFrame:
-    """Construct feature table for GBM from ALS (and optional ItemCF) outputs.
+    """Xây dựng bảng đặc trưng cho GBM từ đầu ra của ALS (và ItemCF tùy chọn).
 
-    This variant only uses ALS/ItemCF scores + basic interaction stats.
+    Biến thể này chỉ sử dụng điểm số ALS/ItemCF + thống kê tương tác cơ bản.
     """
     als_df = als_df.copy()
     als_df.rename(columns={"score": "als_score", "rank": "als_rank"}, inplace=True)
 
-    # Merge ItemCF scores if available.
+    # Hợp nhất điểm số ItemCF nếu có.
     if itemcf_df is not None and not itemcf_df.empty:
         tmp = itemcf_df.rename(columns={"score": "itemcf_score", "rank": "itemcf_rank"})[
             ["user_id", "video_id", "itemcf_score", "itemcf_rank"]
@@ -156,7 +156,7 @@ def _build_feature_table(
         feat_df["itemcf_score"] = np.nan
         feat_df["itemcf_rank"] = np.nan
 
-    # User/item-level statistics from the interaction matrix.
+    # Thống kê cấp độ người dùng/mục từ ma trận tương tác.
     train_matrix = train_matrix.tocsr()
     user_interactions = np.diff(train_matrix.indptr).astype(np.int32)
     item_popularity = np.asarray(train_matrix.sum(axis=0)).ravel().astype(np.float32)
@@ -164,11 +164,11 @@ def _build_feature_table(
     feat_df["user_interactions"] = user_interactions[feat_df["user_id"].values]
     feat_df["item_popularity"] = item_popularity[feat_df["video_id"].values]
 
-    # Fill any missing ItemCF values with neutral defaults.
+    # Điền bất kỳ giá trị ItemCF nào bị thiếu bằng các giá trị mặc định trung tính.
     feat_df["itemcf_score"] = feat_df["itemcf_score"].fillna(0.0)
     feat_df["itemcf_rank"] = feat_df["itemcf_rank"].fillna(999.0)
 
-    # Label: 1 if this (user, item) pair is the ground-truth next item.
+    # Nhãn: 1 nếu cặp (user, item) này là mục tiếp theo của dữ liệu thực tế (ground-truth).
     gt_arr = np.array([y_true.get(int(u), -1) for u in feat_df["user_id"].values])
     feat_df["label"] = (feat_df["video_id"].values == gt_arr).astype(np.int32)
 
@@ -187,11 +187,17 @@ def main() -> None:
         gt_raw = json.load(f)
     y_true: Dict[int, int] = {int(k): int(v) for k, v in gt_raw.items()}
 
-    als_df = pd.read_csv(args.als_predictions)
+    if str(args.als_predictions).endswith(".parquet"):
+        als_df = pd.read_parquet(args.als_predictions)
+    else:
+        als_df = pd.read_csv(args.als_predictions)
 
     itemcf_df: pd.DataFrame | None
     if args.itemcf_predictions.exists():
-        itemcf_df = pd.read_csv(args.itemcf_predictions)
+        if str(args.itemcf_predictions).endswith(".parquet"):
+            itemcf_df = pd.read_parquet(args.itemcf_predictions)
+        else:
+            itemcf_df = pd.read_csv(args.itemcf_predictions)
     else:
         itemcf_df = None
 
@@ -213,7 +219,7 @@ def main() -> None:
         random_state=42,
     )
 
-    # Score all candidates and construct a re-ranked recommendation list.
+    # Tính điểm cho tất cả ứng cử viên và xây dựng danh sách gợi ý được xếp hạng lại.
     feat_df = feat_df.copy()
     feat_df["gbm_score"] = score_candidates(model, feat_df)
 
@@ -241,24 +247,24 @@ def main() -> None:
     y_pred = _make_pred_dict(rec_df)
     metrics = _evaluate_multi_k(y_true, y_pred, EVAL_K)
 
-    # Feature importances for interpretability.
+    # Độ quan trọng của đặc trưng để giải thích mô hình.
     importances = dict(
         zip(model.feature_columns, model.gbm.feature_importances_.tolist()),
     )
 
-    pred_path = args.pred_dir / "two_stage_gbm_simple_recommendations.csv"
+    pred_path = args.pred_dir / "two_stage_gbm_simple_recommendations.parquet"
     metrics_path = args.eval_dir / "two_stage_gbm_simple_metrics.json"
     model_path = args.model_dir / "two_stage_gbm_simple_model.pkl"
     fi_path = args.eval_dir / "two_stage_gbm_simple_feature_importances.json"
 
-    rec_df.to_csv(pred_path, index=False)
+    rec_df.to_parquet(pred_path, index=False)
     with open(metrics_path, "w") as f:
         json.dump(metrics, f, indent=2)
 
     with open(fi_path, "w") as f:
         json.dump(importances, f, indent=2)
 
-    # Persist the model via pickle for potential reuse.
+    # Lưu trữ lâu dài mô hình qua pickle để tái sử dụng sau này.
     import pickle
 
     with open(model_path, "wb") as f:
@@ -274,4 +280,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-
